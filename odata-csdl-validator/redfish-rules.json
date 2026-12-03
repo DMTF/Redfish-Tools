@@ -4,6 +4,6 @@
         "DeleteRestrictions": [ "EntityType" ],
         "UpdateRestrictions": [ "EntityType" ],
         "IsURL": [ "Parameter" ],
-        "Unit": [ "Parameter" ]
+        "Unit": [ "Parameter", "Member" ]
     }
 }
