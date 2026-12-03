@@ -450,6 +450,14 @@ class CSDLToJSON:
                                 json_def[name]["urisDeprecated"] = []
                             json_def[name]["urisDeprecated"].append( string.text )
 
+                # Service alias pattern, example, and long description
+                if term == "Redfish.ServiceAliasPattern":
+                    json_def[name]["serviceAliasPattern"] = self.get_attrib( child, "String" )
+                if term == "Redfish.ServiceAliasExample":
+                    json_def[name]["serviceAliasExample"] = self.get_attrib( child, "String" )
+                if term == "Redfish.ServiceAliasLongDescription":
+                    json_def[name]["serviceAliasLongDescription"] = self.get_attrib( child, "String" )
+
     def generate_abstract_object( self, object, json_def ):
         """
         Processes an abstract EntityType or ComplexType to generate the JSON definition structure
@@ -846,6 +854,10 @@ class CSDLToJSON:
                 if term == "Redfish.Translation":
                     json_def[name]["translation"] = self.get_attrib( child, "String" )
 
+                # Enum Category; the annotation is a marker, so the value is empty unless one is given
+                if term == "Redfish.Category":
+                    json_def[name]["category"] = self.get_attrib( child, "String", False, "" )
+
                 # Enum Members
                 if term == "Redfish.Enumeration":
                     # Step into the Redfish Enumeration annotation to pull out the members
@@ -1180,6 +1192,15 @@ class CSDLToJSON:
             if term == "Redfish.Excerpt":
                 excerpt_namespace = self.namespace_under_process.split( "." )[0]
                 json_type_def["excerpt"] = excerpt_namespace + self.get_attrib( annotation, "String", False, "" ).replace( ",", "," + excerpt_namespace )
+
+            # Category; the annotation is a marker on a property, so the value is empty unless one is given
+            # (a link to a resource collection of a single category contains the enumeration value)
+            if term == "Redfish.Category":
+                json_type_def["category"] = self.get_attrib( annotation, "String", False, "" )
+
+            # Excerpt Category
+            if term == "Redfish.ExcerptCategory":
+                json_type_def["excerptCategory"] = self.get_attrib( annotation, "String", False, "" )
 
             # Excerpt Copy
             if term == "Redfish.ExcerptCopy":

@@ -696,6 +696,9 @@ pre.code{
             if section.get('uris'):
                 contents.append(section['uris'])
 
+            if section.get('service_alias'):
+                contents.append(section['service_alias'])
+
             # something is awry if there are no properties
             if section.get('properties'):
                 contents.append(self.formatter.make_table(section['properties'], None, 'properties'))
@@ -977,6 +980,22 @@ pre.code{
         uri_block = '<ul class="nobullet">' + '\n'.join(uri_strings) + '</ul>'
         uri_content = '<h4>' + _('URIs:') + '</h4>' + uri_block
         self.this_section['uris'] = uri_content
+
+
+    def add_service_alias(self, service_alias, schema_name, definitions):
+        """ Add the service alias patterns and examples for this schema """
+        info = self.get_service_alias_info(service_alias, schema_name, definitions)
+        content = '<h4>' + _('Service Alias:') + '</h4>'
+        if info['lead_in']:
+            content += '<p>' + self.formatter.markdown_to_html(info['lead_in'], no_para=True) + '</p>'
+        patterns = ', '.join(['<code>' + html.escape(x, False) + '</code>' + (' ' + _('(deprecated)') if dep else '')
+                              for x, dep in zip(info['patterns'], info['deprecated'])])
+        lines = ['<b>' + _('Pattern(s):') + '</b>&nbsp; ' + patterns]
+        if info['examples']:
+            examples = self.formatter.markdown_to_html(info['examples'], no_para=True)
+            lines.append('<b>' + _('Example(s):') + '</b>&nbsp; ' + examples)
+        content += '<p>' + '<br>\n'.join(lines) + '</p>'
+        self.this_section['service_alias'] = content
 
 
     def add_conditional_requirements(self, text):

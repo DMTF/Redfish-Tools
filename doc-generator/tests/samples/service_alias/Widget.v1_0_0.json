@@ -1,0 +1,54 @@
+{
+    "$id": "http://redfish.dmtf.org/schemas/v1/Widget.v1_0_0.json",
+    "$ref": "#/definitions/Widget",
+    "$schema": "http://redfish.dmtf.org/schemas/v1/redfish-schema-v1.json",
+    "copyright": "Copyright 2014-2026 DMTF. For the full DMTF copyright policy, see http://www.dmtf.org/about/policies/copyright",
+    "definitions": {
+        "Widget": {
+            "additionalProperties": false,
+            "description": "The Widget schema describes a widget, with a service alias built from its type.",
+            "longDescription": "This resource shall represent a widget for a Redfish implementation.",
+            "properties": {
+                "Id": {
+                    "description": "The unique identifier for this resource within the collection of similar resources.",
+                    "longDescription": "This property shall contain the identifier of the resource.",
+                    "readonly": true,
+                    "type": "string"
+                },
+                "WidgetType": {
+                    "$ref": "#/definitions/WidgetType",
+                    "description": "The type of widget.",
+                    "longDescription": "This property shall contain the type of widget.",
+                    "readonly": true,
+                    "category": ""
+                }
+            },
+            "required": [
+                "Id"
+            ],
+            "type": "object"
+        },
+        "WidgetType": {
+            "enum": [
+                "Gear",
+                "Lever",
+                "Spring",
+                "Sprocket"
+            ],
+            "enumDeprecated": {
+                "Sprocket": "This value has been deprecated in favor of Gear."
+            },
+            "enumDescriptions": {
+                "Gear": "A gear.",
+                "Lever": "A lever.",
+                "Spring": "A spring.",
+                "Sprocket": "A sprocket."
+            },
+            "category": "",
+            "type": "string"
+        }
+    },
+    "owningEntity": "DMTF",
+    "release": "2026.2",
+    "title": "#Widget.v1_0_0.Widget"
+}

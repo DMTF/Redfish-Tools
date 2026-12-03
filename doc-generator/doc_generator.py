@@ -408,6 +408,7 @@ class DocGenerator:
                 continue
             data['uris'] = schema_data[normalized_uri].get('_uris', [])
             data['urisDeprecated'] = schema_data[normalized_uri].get('_urisDeprecated', [])
+            data['serviceAlias'] = schema_data[normalized_uri].get('_serviceAlias', {})
 
             if normalized_uri.endswith('Collection.json'):
                 [preamble, collection_name] = normalized_uri.rsplit('/', 1)
@@ -610,6 +611,14 @@ class DocGenerator:
             if 'urisDeprecated' in data:
                 # Stash the deprecated URIs as well
                 all_schemas[normalized_uri]['_urisDeprecated'] = data['urisDeprecated']
+
+            # Stash the service alias annotations, which are defined in the unversioned schema
+            service_alias = {}
+            for key in ('serviceAliasPattern', 'serviceAliasExample', 'serviceAliasLongDescription'):
+                if key in data:
+                    service_alias[key] = data[key]
+            if service_alias:
+                all_schemas[normalized_uri]['_serviceAlias'] = service_alias
 
             if len(ref_files):
                 # Add the _is_versioned_schema and  is_collection_of hints to each ref object
@@ -1250,6 +1259,7 @@ class DocGenerator:
             'combine_multiple_refs': 0,
             'external_version_annotations': 'suppress',
             'with_table_numbering': False,
+            'include_service_alias': True,
             'warn_missing_payloads': False,
             'table_formats': {},
             'remove_blanks': False,
@@ -1306,7 +1316,7 @@ class DocGenerator:
                 'external_version_annotations',
                 'supplement_md_dir', 'excluded_schema_uris',
                 'table_formats',
-                'remove_blanks',
+                'remove_blanks', 'include_service_alias',
                 'description_overrides' # this is for property_index mode only
                 ]
             for x in config_only:
