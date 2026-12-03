@@ -25,7 +25,7 @@ import yaml
 ONE_FOR_ONE_REPLACEMENTS = [ "longDescription", "enumDescriptions", "enumLongDescriptions", "enumDeprecated", "enumVersionDeprecated", "enumVersionAdded",
                              "units", "requiredOnCreate", "owningEntity", "autoExpand", "release", "versionDeprecated", "versionAdded", "filter",
                              "excerpt", "excerptCopy", "excerptCopyOnly", "translation", "enumTranslations", "language", "uriSegment",
-                             "excerptCategory", "excerptSubType", "serviceAliasPattern", "serviceAliasExample", "serviceAliasLongDescription",
+                             "excerptCategory", "serviceAliasPattern", "serviceAliasExample", "serviceAliasLongDescription",
                              "category" ]
 
 # List of terms that are removed from the file
