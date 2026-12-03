@@ -60,8 +60,10 @@ def test_service_alias_markdown(mockRequest):
     widget = get_section(output, '## Widget 1.0.0')
     expected = """### Service Alias
 
-Pattern(s):  Gear[1..x], Lever[1..x], Spring[1..x]<br>
-Examples:  Gear1, Lever2 (built from `WidgetType`)
+Service aliases for this resource are constructed using the `WidgetType` property value as defined in schema.
+
+Pattern(s):  `Gear[1..x]`, `Lever[1..x]`, `Spring[1..x]`<br>
+Example(s):  Gear1, Lever2 (built from `WidgetType`)
 """
     assert expected in widget
     assert widget.index('### URIs') < widget.index('### Service Alias') < widget.index('### Properties')
@@ -71,7 +73,9 @@ Examples:  Gear1, Lever2 (built from `WidgetType`)
     assert 'Sprocket' not in widget.split('### Property details')[0]
 
     gizmo = get_section(output, '## Gizmo 1.0.0')
-    assert "Pattern(s):  Gizmo[0..x]<br>\nExamples:  Gizmo0 (0-based ordinal)" in gizmo
+    # No named capture group, so there is no lead-in statement.
+    assert "### Service Alias\n\nPattern(s):  `Gizmo[0..x]`<br>\nExample(s):  Gizmo0 (0-based ordinal)" in gizmo
+    assert 'constructed using' not in gizmo
 
     plain = get_section(output, '## Plain 1.0.0')
     assert 'Service Alias' not in plain
@@ -82,12 +86,14 @@ def test_service_alias_html(mockRequest):
 
     output = generate('html')
 
-    expected = ('<h4>Service Alias:</h4><p><b>Pattern(s):</b>&nbsp; Gear[1..x], Lever[1..x], Spring[1..x]<br>\n'
-                '<b>Examples:</b>&nbsp; Gear1, Lever2 (built from <code>WidgetType</code>)</p>')
+    expected = ('<h4>Service Alias:</h4>'
+                '<p>Service aliases for this resource are constructed using the <code>WidgetType</code> property value as defined in schema.</p>'
+                '<p><b>Pattern(s):</b>&nbsp; <code>Gear[1..x]</code>, <code>Lever[1..x]</code>, <code>Spring[1..x]</code><br>\n'
+                '<b>Example(s):</b>&nbsp; Gear1, Lever2 (built from <code>WidgetType</code>)</p>')
     assert expected in output
     assert output.index('<h4>URIs:</h4>') < output.index('<h4>Service Alias:</h4>')
     assert output.count('<h4>Service Alias:</h4>') == 2  # Widget and Gizmo, but not Plain
-    assert '<b>Pattern(s):</b>&nbsp; Gizmo[0..x]' in output
+    assert '<h4>Service Alias:</h4><p><b>Pattern(s):</b>&nbsp; <code>Gizmo[0..x]</code>' in output
 
 
 @pytest.mark.filterwarnings('ignore:Schema URI Mapping')
@@ -174,3 +180,103 @@ def test_expand_unrecognized_syntax_falls_back_to_pattern_and_warns():
     with pytest.warns(UserWarning, match='Unable to convert'):
         result = DocGenUtilities.expand_service_alias_pattern(pattern, 'Thing', {})
     assert result == [pattern]
+
+
+def describe(pattern, schema_name, definitions):
+    return DocGenUtilities.describe_service_alias_pattern(pattern, schema_name, definitions)
+
+
+def test_sources_none_without_named_group():
+    assert describe('^Chassis[1-9][0-9]*$', 'Chassis', {})['sources'] == []
+
+
+def test_source_is_category_property_that_uses_the_enumeration():
+    definitions = {
+        'Thing': {'properties': {
+            'EquipmentType': {'$ref': '#/definitions/PowerEquipmentType', 'category': ''},
+            'OtherType': {'$ref': '#/definitions/PowerEquipmentType'},
+        }},
+        'PowerEquipmentType': {'enum': ['RackPDU', 'UPS']},
+    }
+    # The group name is the enumeration type; the property that has the category annotation is the source.
+    result = describe('^(?<PowerEquipmentType>[A-Za-z]+)[1-9][0-9]*$', 'Thing', definitions)
+    assert result['patterns'] == ['RackPDU[1..x]', 'UPS[1..x]']
+    assert result['sources'] == [{'kind': 'property', 'name': 'EquipmentType'}]
+
+
+def test_source_is_property_named_for_the_group():
+    definitions = {
+        'Thing': {'properties': {'ReadingType': {'anyOf': [{'$ref': '#/definitions/ReadingType'}, {'type': 'null'}]}}},
+        'ReadingType': {'enum': ['Temperature', 'Power']},
+    }
+    result = describe('^(?<ReadingType>[A-Za-z]+)[1-9][0-9]*$', 'Thing', definitions)
+    assert result['sources'] == [{'kind': 'property', 'name': 'ReadingType'}]
+
+
+def test_source_is_enumeration_when_no_property_uses_it():
+    definitions = {
+        'Thing': {'properties': {'Name': {'type': 'string'}}},
+        'Category': {'enum': ['Primary', 'Secondary'], 'category': ''},
+    }
+    result = describe('^(?<Category>[A-Za-z]+)Connector[1-9][0-9]*$', 'Thing', definitions)
+    assert result['patterns'] == ['PrimaryConnector[1..x]', 'SecondaryConnector[1..x]']
+    assert result['sources'] == [{'kind': 'enumeration', 'name': 'Category'}]
+
+
+def test_sources_empty_when_pattern_cannot_be_resolved():
+    with pytest.warns(UserWarning):
+        assert describe('^(?<Missing>[A-Za-z]+)[1-9][0-9]*$', 'Thing', {})['sources'] == []
+
+
+@patch('urllib.request')
+def test_service_alias_lead_in_for_enumeration_markdown(mockRequest, tmp_path):
+    """ When no property uses the enumeration the lead-in refers to the enumeration value. """
+    import json, shutil
+    input_dir = str(tmp_path)
+    for name in ['Widget.json', 'Widget.v1_0_0.json']:
+        shutil.copy(os.path.join(testcase_path, name), input_dir)
+    versioned = os.path.join(input_dir, 'Widget.v1_0_0.json')
+    data = json.load(open(versioned))
+    data['definitions']['Widget']['properties'].pop('WidgetType')
+    json.dump(data, open(versioned, 'w'))
+
+    config = copy.deepcopy(base_config)
+    config['output_format'] = 'markdown'
+    config['uri_to_local'] = {'redfish.dmtf.org/schemas/v1': input_dir}
+    config['local_to_uri'] = {input_dir: 'redfish.dmtf.org/schemas/v1'}
+    output = DocGenerator([input_dir], '/dev/null', config).generate_docs()
+
+    assert ('### Service Alias\n\nService aliases for this resource are constructed using a `WidgetType` '
+            'enumeration value as defined in schema.\n\nPattern(s):  `Gear[1..x]`') in output
+
+
+def test_describe_flags_deprecated_members_when_included():
+    definitions = {'Kind': {'enum': ['A', 'B'], 'enumDeprecated': {'B': 'Deprecated.'}}}
+    pattern = '^(?<Kind>[A-Za-z]+)[1-9][0-9]*$'
+    omitted = DocGenUtilities.describe_service_alias_pattern(pattern, 'Thing', definitions)
+    assert omitted['patterns'] == ['A[1..x]']
+    assert omitted['deprecated'] == [False]
+    included = DocGenUtilities.describe_service_alias_pattern(pattern, 'Thing', definitions, include_deprecated=True)
+    assert included['patterns'] == ['A[1..x]', 'B[1..x]']
+    assert included['deprecated'] == [False, True]
+
+
+@patch('urllib.request')
+def test_service_alias_deprecated_values_normative_markdown(mockRequest):
+    """ Normative documents include deprecated values, flagged as deprecated. """
+    widget = get_section(generate('markdown', normative=True), '## Widget 1.0.0')
+    assert "Pattern(s):  `Gear[1..x]`, `Lever[1..x]`, `Spring[1..x]`, `Sprocket[1..x]` (deprecated)<br>" in widget
+
+
+@patch('urllib.request')
+def test_service_alias_deprecated_values_normative_html(mockRequest):
+    output = generate('html', normative=True)
+    assert '<code>Spring[1..x]</code>, <code>Sprocket[1..x]</code> (deprecated)<br>' in output
+
+
+@patch('urllib.request')
+def test_service_alias_deprecated_values_omitted_when_not_normative(mockRequest):
+    for output_format in ['markdown', 'html']:
+        output = generate(output_format)
+        assert 'Sprocket[1..x]' not in output
+        assert 'Pattern(s)' in output

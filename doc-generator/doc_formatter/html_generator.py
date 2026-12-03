@@ -984,12 +984,16 @@ pre.code{
 
     def add_service_alias(self, service_alias, schema_name, definitions):
         """ Add the service alias patterns and examples for this schema """
-        patterns = self.format_service_alias_patterns(service_alias, schema_name, definitions)
+        info = self.get_service_alias_info(service_alias, schema_name, definitions)
         content = '<h4>' + _('Service Alias:') + '</h4>'
-        lines = ['<b>' + _('Pattern(s):') + '</b>&nbsp; ' + html.escape(patterns, False)]
-        if service_alias.get('serviceAliasExample'):
-            examples = self.formatter.markdown_to_html(service_alias['serviceAliasExample'], no_para=True)
-            lines.append('<b>' + _('Examples:') + '</b>&nbsp; ' + examples)
+        if info['lead_in']:
+            content += '<p>' + self.formatter.markdown_to_html(info['lead_in'], no_para=True) + '</p>'
+        patterns = ', '.join(['<code>' + html.escape(x, False) + '</code>' + (' ' + _('(deprecated)') if dep else '')
+                              for x, dep in zip(info['patterns'], info['deprecated'])])
+        lines = ['<b>' + _('Pattern(s):') + '</b>&nbsp; ' + patterns]
+        if info['examples']:
+            examples = self.formatter.markdown_to_html(info['examples'], no_para=True)
+            lines.append('<b>' + _('Example(s):') + '</b>&nbsp; ' + examples)
         content += '<p>' + '<br>\n'.join(lines) + '</p>'
         self.this_section['service_alias'] = content
 

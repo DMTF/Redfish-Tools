@@ -201,63 +201,101 @@ class DocGenUtilities:
 
     @staticmethod
     def _service_alias_enum_ref_name(prop_info):
-        """Get the local definition name that a property refers to, or None."""
+        """Get the local definition name that a property (or the items of an array property) refers to, or None."""
         refs = []
         if '$ref' in prop_info:
             refs.append(prop_info['$ref'])
         for elt in prop_info.get('anyOf', []):
             if '$ref' in elt:
                 refs.append(elt['$ref'])
+        if '$ref' in prop_info.get('items', {}):
+            refs.append(prop_info['items']['$ref'])
         for ref in refs:
             if ref.startswith('#/definitions/'):
                 return ref[len('#/definitions/'):]
         return None
 
     @staticmethod
-    def _service_alias_enum_members(group_name, schema_name, definitions):
-        """Find the enum members that a named capture group of a service alias pattern refers to.
+    def _service_alias_group_source(group_name, schema_name, definitions, include_deprecated=False):
+        """Find the enumeration that a named capture group of a service alias pattern refers to.
 
         The group name is the name of an enumeration type; it can also be the name of a property whose type is an
-        enumeration, or, failing that, the property marked with the category annotation. Deprecated members are
-        omitted. Returns None if the enumeration cannot be found.
+        enumeration, or, failing that, the property marked with the category annotation.
+
+        Returns None if the enumeration cannot be found. Otherwise, returns a tuple of the enumeration members
+        (a list of (name, is_deprecated) tuples; deprecated members are omitted unless include_deprecated is true), and a dict describing where the values come from, either
+        {'kind': 'property', 'name': <property name>} or {'kind': 'enumeration', 'name': <enumeration name>}.
+        The category-tagged property that uses the enumeration is preferred as the source, then any other property that
+        uses it, and finally the enumeration itself.
         """
         def members_of(definition):
             if not definition or 'enum' not in definition:
                 return None
             deprecated = definition.get('enumDeprecated', {})
-            return [x for x in definition['enum'] if x not in deprecated]
+            return [(x, x in deprecated) for x in definition['enum'] if include_deprecated or x not in deprecated]
 
-        members = members_of(definitions.get(group_name))
-        if members is not None:
-            return members
+        properties = {k: v for k, v in definitions.get(schema_name, {}).get('properties', {}).items() if isinstance(v, dict)}
 
-        properties = definitions.get(schema_name, {}).get('properties', {})
-        if group_name in properties:
-            candidates = [properties[group_name]]
+        # The category annotation has an empty value on the property that defines the categories (links to resource
+        # collections of a single category have the category as the value).
+        category_properties = [k for k, v in properties.items() if v.get('category') == '']
+
+        enum_name = None
+        if members_of(definitions.get(group_name)) is not None:
+            enum_name = group_name
         else:
-            # The property that defines the categories has an empty value; links to resource collections of a single category name it.
-            candidates = [x for x in properties.values() if isinstance(x, dict) and x.get('category') == '']
-        for prop_info in candidates:
-            ref_name = DocGenUtilities._service_alias_enum_ref_name(prop_info)
-            if ref_name:
-                members = members_of(definitions.get(ref_name))
-                if members is not None:
-                    return members
-        return None
+            candidates = [group_name] if group_name in properties else category_properties
+            for prop_name in candidates:
+                ref_name = DocGenUtilities._service_alias_enum_ref_name(properties[prop_name])
+                if ref_name and members_of(definitions.get(ref_name)) is not None:
+                    enum_name = ref_name
+                    break
+        if enum_name is None:
+            return None
+
+        using_properties = [k for k, v in properties.items() if DocGenUtilities._service_alias_enum_ref_name(v) == enum_name]
+        tagged = [x for x in using_properties if x in category_properties]
+        if tagged:
+            source = {'kind': 'property', 'name': tagged[0]}
+        elif group_name in using_properties:
+            source = {'kind': 'property', 'name': group_name}
+        elif using_properties:
+            source = {'kind': 'property', 'name': using_properties[0]}
+        else:
+            source = {'kind': 'enumeration', 'name': enum_name}
+        return members_of(definitions[enum_name]), source
 
     @staticmethod
-    def expand_service_alias_pattern(pattern, schema_name, definitions):
+    def expand_service_alias_pattern(pattern, schema_name, definitions, include_deprecated=False):
         """Convert a ServiceAliasPattern regular expression to a list of displayable patterns.
+
+        See describe_service_alias_pattern, which also returns the sources of the values used in the patterns.
+        """
+        return DocGenUtilities.describe_service_alias_pattern(pattern, schema_name, definitions, include_deprecated)['patterns']
+
+    @staticmethod
+    def describe_service_alias_pattern(pattern, schema_name, definitions, include_deprecated=False):
+        """Convert a ServiceAliasPattern regular expression to displayable patterns, and find the sources of their values.
 
         Named capture groups, such as (?<Category>[A-Za-z]+), are replaced by each member of the enumeration they
         reference, producing one pattern per member (or per combination, if there are several groups). The ordinal
         portion is shown as [1..x] for a 1-based ordinal ([1-9][0-9]*) or [0..x] for a 0-based one (\\d+).
 
         If the pattern uses regular expression syntax that is not understood, or a named capture group cannot be
-        resolved, the original pattern is returned (as the only item) and a warning is issued.
+        resolved, the original pattern is returned (as the only pattern, with no sources) and a warning is issued.
 
         schema_name: name of the schema, such as "PowerDistribution"
         definitions: the definitions of the (latest version of the) schema
+        include_deprecated: if true, patterns that use deprecated enumeration members are included (and flagged);
+                            otherwise they are omitted.
+
+        Returns a dict:
+            patterns: list of the displayable patterns
+            deprecated: list of booleans, parallel to patterns; true if the pattern uses a deprecated enumeration member
+            sources: list of dicts, one per named capture group in the pattern, describing where the values come from:
+                     {'kind': 'property', 'name': ...} for a property that uses the enumeration, or
+                     {'kind': 'enumeration', 'name': ...} when there is no such property. Empty if the pattern has no
+                     named capture groups.
         """
         text = pattern
         if text.startswith('^'):
@@ -274,13 +312,16 @@ class DocGenUtilities:
         group_names = pieces[1::2]
 
         member_lists = []
+        sources = []
         for group_name in group_names:
-            members = DocGenUtilities._service_alias_enum_members(group_name, schema_name, definitions)
-            if not members:
+            group_source = DocGenUtilities._service_alias_group_source(group_name, schema_name, definitions, include_deprecated)
+            if not group_source or not group_source[0]:
                 warnings.warn('Unable to resolve named group "%(group)s" of the service alias pattern "%(pattern)s" for %(schema)s.'
                               % {'group': group_name, 'pattern': pattern, 'schema': schema_name})
-                return [pattern]
-            member_lists.append(members)
+                return {'patterns': [pattern], 'deprecated': [False], 'sources': []}
+            member_lists.append(group_source[0])
+            if group_source[1] not in sources:
+                sources.append(group_source[1])
 
         # Make sure we understand everything that is left after the groups and ordinals are replaced.
         for literal in literals:
@@ -288,11 +329,11 @@ class DocGenUtilities:
             if DocGenUtilities._alias_leftover_regex.search(leftover):
                 warnings.warn('Unable to convert the service alias pattern "%(pattern)s" for %(schema)s.'
                               % {'pattern': pattern, 'schema': schema_name})
-                return [pattern]
+                return {'patterns': [pattern], 'deprecated': [False], 'sources': []}
 
-        results = ['']
+        results = [('', False)]
         for i, literal in enumerate(literals):
-            results = [x + literal for x in results]
+            results = [(x + literal, dep) for x, dep in results]
             if i < len(member_lists):
-                results = [x + member for x in results for member in member_lists[i]]
-        return results
+                results = [(x + member, dep or member_dep) for x, dep in results for member, member_dep in member_lists[i]]
+        return {'patterns': [x for x, dep in results], 'deprecated': [dep for x, dep in results], 'sources': sources}

@@ -249,12 +249,38 @@ class DocFormatter:
         pass
 
 
-    def format_service_alias_patterns(self, service_alias, schema_name, definitions):
-        """ Get the service alias patterns for output, as a comma-separated string of the expanded patterns. """
+    def get_service_alias_info(self, service_alias, schema_name, definitions):
+        """ Get the information to output for the service alias of a schema.
+
+        Returns a dict with:
+            patterns: list of the expanded patterns (strings)
+            deprecated: list of booleans, parallel to patterns; true for patterns that use a deprecated value. Such
+                        patterns are only present in normative documents.
+            lead_in: a statement (markdown) explaining where the values in the patterns come from; empty if the
+                     pattern has no named capture groups.
+            examples: the ServiceAliasExample string, unmodified
+        """
+        info = {'patterns': [], 'deprecated': [], 'lead_in': '', 'examples': service_alias.get('serviceAliasExample', '')}
         pattern = service_alias.get('serviceAliasPattern')
         if not pattern:
-            return ''
-        return ', '.join(DocGenUtilities.expand_service_alias_pattern(pattern, schema_name, definitions))
+            return info
+
+        # Normative documents include deprecated values (flagged); other documents omit them.
+        described = DocGenUtilities.describe_service_alias_pattern(pattern, schema_name, definitions,
+                                                                   include_deprecated=bool(self.config.get('normative')))
+        info['patterns'] = described['patterns']
+        info['deprecated'] = described['deprecated']
+
+        source_texts = []
+        for source in described['sources']:
+            if source['kind'] == 'property':
+                source_texts.append(_('the `%(name)s` property value') % {'name': source['name']})
+            else:
+                source_texts.append(_('a `%(name)s` enumeration value') % {'name': source['name']})
+        if source_texts:
+            info['lead_in'] = (_('Service aliases for this resource are constructed using %(sources)s as defined in schema.')
+                               % {'sources': _(' and ').join(source_texts)})
+        return info
 
 
     def add_conditional_requirements(self, text):
