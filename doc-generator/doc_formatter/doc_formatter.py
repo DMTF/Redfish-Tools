@@ -241,6 +241,22 @@ class DocFormatter:
         raise NotImplementedError
 
 
+    def add_service_alias(self, service_alias, schema_name, definitions):
+        """ Add the service alias information (patterns and examples) for a schema.
+
+        Output formats that support this should override. By default, nothing is output.
+        """
+        pass
+
+
+    def format_service_alias_patterns(self, service_alias, schema_name, definitions):
+        """ Get the service alias patterns for output, as a comma-separated string of the expanded patterns. """
+        pattern = service_alias.get('serviceAliasPattern')
+        if not pattern:
+            return ''
+        return ', '.join(DocGenUtilities.expand_service_alias_pattern(pattern, schema_name, definitions))
+
+
     def add_conditional_requirements(self, text):
         """ Add a conditional requirements, which should already be formatted """
         raise NotImplementedError
@@ -701,6 +717,9 @@ class DocFormatter:
                         self.current_uris = uris
                     else:
                         self.current_uris = []
+
+                    if self.config.get('include_service_alias', True) and details.get('serviceAlias', {}).get('serviceAliasPattern'):
+                        self.add_service_alias(details['serviceAlias'], schema_name, definitions)
 
                     if details.get('release_history') and not self.config.get('suppress_version_history'):
                         self.add_release_history(details['release_history'], details.get('versionDeprecated'))

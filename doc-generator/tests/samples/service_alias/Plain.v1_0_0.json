@@ -1,0 +1,28 @@
+{
+    "$id": "http://redfish.dmtf.org/schemas/v1/Plain.v1_0_0.json",
+    "$ref": "#/definitions/Plain",
+    "$schema": "http://redfish.dmtf.org/schemas/v1/redfish-schema-v1.json",
+    "copyright": "Copyright 2014-2026 DMTF. For the full DMTF copyright policy, see http://www.dmtf.org/about/policies/copyright",
+    "definitions": {
+        "Plain": {
+            "additionalProperties": false,
+            "description": "The Plain schema describes a resource without a service alias.",
+            "longDescription": "This resource shall represent a plain resource for a Redfish implementation.",
+            "properties": {
+                "Id": {
+                    "description": "The unique identifier for this resource within the collection of similar resources.",
+                    "longDescription": "This property shall contain the identifier of the resource.",
+                    "readonly": true,
+                    "type": "string"
+                }
+            },
+            "required": [
+                "Id"
+            ],
+            "type": "object"
+        }
+    },
+    "owningEntity": "DMTF",
+    "release": "2026.2",
+    "title": "#Plain.v1_0_0.Plain"
+}

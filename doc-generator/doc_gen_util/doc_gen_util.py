@@ -191,3 +191,108 @@ class DocGenUtilities:
             payload_name += 'example.json'
 
         return payload_name
+
+
+    # Regular expressions used to turn a ServiceAliasPattern into displayable patterns.
+    _alias_named_group = re.compile(r'\(\?<([A-Za-z_][A-Za-z0-9_]*)>(?:[^()\\]|\\.)*\)')
+    _alias_one_based = re.compile(r'\[1-9\]\[0-9\]\*')
+    _alias_zero_based = re.compile(r'\\d\+|\[0-9\]\+')
+    _alias_leftover_regex = re.compile(r'[\\()\[\]*+?|{}^$]')
+
+    @staticmethod
+    def _service_alias_enum_ref_name(prop_info):
+        """Get the local definition name that a property refers to, or None."""
+        refs = []
+        if '$ref' in prop_info:
+            refs.append(prop_info['$ref'])
+        for elt in prop_info.get('anyOf', []):
+            if '$ref' in elt:
+                refs.append(elt['$ref'])
+        for ref in refs:
+            if ref.startswith('#/definitions/'):
+                return ref[len('#/definitions/'):]
+        return None
+
+    @staticmethod
+    def _service_alias_enum_members(group_name, schema_name, definitions):
+        """Find the enum members that a named capture group of a service alias pattern refers to.
+
+        The group name is the name of an enumeration type; it can also be the name of a property whose type is an
+        enumeration, or, failing that, the property marked with the category annotation. Deprecated members are
+        omitted. Returns None if the enumeration cannot be found.
+        """
+        def members_of(definition):
+            if not definition or 'enum' not in definition:
+                return None
+            deprecated = definition.get('enumDeprecated', {})
+            return [x for x in definition['enum'] if x not in deprecated]
+
+        members = members_of(definitions.get(group_name))
+        if members is not None:
+            return members
+
+        properties = definitions.get(schema_name, {}).get('properties', {})
+        if group_name in properties:
+            candidates = [properties[group_name]]
+        else:
+            # The property that defines the categories has an empty value; links to resource collections of a single category name it.
+            candidates = [x for x in properties.values() if isinstance(x, dict) and x.get('category') == '']
+        for prop_info in candidates:
+            ref_name = DocGenUtilities._service_alias_enum_ref_name(prop_info)
+            if ref_name:
+                members = members_of(definitions.get(ref_name))
+                if members is not None:
+                    return members
+        return None
+
+    @staticmethod
+    def expand_service_alias_pattern(pattern, schema_name, definitions):
+        """Convert a ServiceAliasPattern regular expression to a list of displayable patterns.
+
+        Named capture groups, such as (?<Category>[A-Za-z]+), are replaced by each member of the enumeration they
+        reference, producing one pattern per member (or per combination, if there are several groups). The ordinal
+        portion is shown as [1..x] for a 1-based ordinal ([1-9][0-9]*) or [0..x] for a 0-based one (\\d+).
+
+        If the pattern uses regular expression syntax that is not understood, or a named capture group cannot be
+        resolved, the original pattern is returned (as the only item) and a warning is issued.
+
+        schema_name: name of the schema, such as "PowerDistribution"
+        definitions: the definitions of the (latest version of the) schema
+        """
+        text = pattern
+        if text.startswith('^'):
+            text = text[1:]
+        if text.endswith('$') and not text.endswith('\\$'):
+            text = text[:-1]
+
+        text = DocGenUtilities._alias_one_based.sub('[1..x]', text)
+        text = DocGenUtilities._alias_zero_based.sub('[0..x]', text)
+
+        # Splitting on the group regex gives: literal, group name, literal, group name, ..., literal
+        pieces = DocGenUtilities._alias_named_group.split(text)
+        literals = pieces[0::2]
+        group_names = pieces[1::2]
+
+        member_lists = []
+        for group_name in group_names:
+            members = DocGenUtilities._service_alias_enum_members(group_name, schema_name, definitions)
+            if not members:
+                warnings.warn('Unable to resolve named group "%(group)s" of the service alias pattern "%(pattern)s" for %(schema)s.'
+                              % {'group': group_name, 'pattern': pattern, 'schema': schema_name})
+                return [pattern]
+            member_lists.append(members)
+
+        # Make sure we understand everything that is left after the groups and ordinals are replaced.
+        for literal in literals:
+            leftover = literal.replace('[1..x]', '').replace('[0..x]', '')
+            if DocGenUtilities._alias_leftover_regex.search(leftover):
+                warnings.warn('Unable to convert the service alias pattern "%(pattern)s" for %(schema)s.'
+                              % {'pattern': pattern, 'schema': schema_name})
+                return [pattern]
+
+        results = ['']
+        for i, literal in enumerate(literals):
+            results = [x + literal for x in results]
+            if i < len(member_lists):
+                results = [x + member for x in results for member in member_lists[i]]
+        return results

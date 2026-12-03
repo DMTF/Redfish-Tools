@@ -685,6 +685,8 @@ class MarkdownGenerator(DocFormatter):
                 contents.append(section['description'])
             if section.get('uris'):
                 contents.append(section['uris'])
+            if section.get('service_alias'):
+                contents.append(section['service_alias'])
             if section.get('json_payload') and (self.markdown_mode == 'slate'): # If not slate, it goes at the end.:
                 contents.append(section['json_payload'])
 
@@ -980,6 +982,16 @@ class MarkdownGenerator(DocFormatter):
             uri_block += "\n\* " + _("Note: Some URIs omitted for brevity, refer to schema for the complete list.") + "<br>"
             
         self.this_section['uris'] = uri_block + "\n"
+
+
+    def add_service_alias(self, service_alias, schema_name, definitions):
+        """ Add the service alias patterns and examples for this schema """
+        patterns = self.format_service_alias_patterns(service_alias, schema_name, definitions)
+        alias_block = self.format_head_three(_('Service Alias'), self.level)
+        alias_block += "\n" + _('Pattern(s):') + "  " + patterns
+        if service_alias.get('serviceAliasExample'):
+            alias_block += "<br>\n" + _('Examples:') + "  " + service_alias['serviceAliasExample']
+        self.this_section['service_alias'] = alias_block + "\n"
 
 
     def add_conditional_requirements(self, text):

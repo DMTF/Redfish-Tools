@@ -1,0 +1,31 @@
+{
+    "$id": "http://redfish.dmtf.org/schemas/v1/Gizmo.json",
+    "$ref": "#/definitions/Gizmo",
+    "$schema": "http://redfish.dmtf.org/schemas/v1/redfish-schema-v1.json",
+    "copyright": "Copyright 2014-2026 DMTF. For the full DMTF copyright policy, see http://www.dmtf.org/about/policies/copyright",
+    "definitions": {
+        "Gizmo": {
+            "anyOf": [
+                {
+                    "$ref": "http://redfish.dmtf.org/schemas/v1/odata-v4.json#/definitions/idRef"
+                },
+                {
+                    "$ref": "http://redfish.dmtf.org/schemas/v1/Gizmo.v1_0_0.json#/definitions/Gizmo"
+                }
+            ],
+            "deletable": false,
+            "description": "The Gizmo schema describes a gizmo, with a 0-based service alias.",
+            "insertable": false,
+            "longDescription": "This resource shall represent a gizmo for a Redfish implementation.",
+            "serviceAliasExample": "Gizmo0 (0-based ordinal)",
+            "serviceAliasLongDescription": "The ordinal portion of the service alias shall be a 0-based integer.",
+            "serviceAliasPattern": "^Gizmo\\d+$",
+            "updatable": true,
+            "uris": [
+                "/redfish/v1/Gizmos/{GizmoId}"
+            ]
+        }
+    },
+    "owningEntity": "DMTF",
+    "title": "#Gizmo.Gizmo"
+}

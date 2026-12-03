@@ -1,0 +1,31 @@
+{
+    "$id": "http://redfish.dmtf.org/schemas/v1/Widget.json",
+    "$ref": "#/definitions/Widget",
+    "$schema": "http://redfish.dmtf.org/schemas/v1/redfish-schema-v1.json",
+    "copyright": "Copyright 2014-2026 DMTF. For the full DMTF copyright policy, see http://www.dmtf.org/about/policies/copyright",
+    "definitions": {
+        "Widget": {
+            "anyOf": [
+                {
+                    "$ref": "http://redfish.dmtf.org/schemas/v1/odata-v4.json#/definitions/idRef"
+                },
+                {
+                    "$ref": "http://redfish.dmtf.org/schemas/v1/Widget.v1_0_0.json#/definitions/Widget"
+                }
+            ],
+            "deletable": false,
+            "description": "The Widget schema describes a widget, with a service alias built from its type.",
+            "insertable": false,
+            "longDescription": "This resource shall represent a widget for a Redfish implementation.",
+            "serviceAliasExample": "Gear1, Lever2 (built from `WidgetType`)",
+            "serviceAliasLongDescription": "The service alias shall contain the value of the `WidgetType` property, followed by the ordinal portion.  The ordinal portion shall be a 1-based integer.",
+            "serviceAliasPattern": "^(?<WidgetType>[A-Za-z]+)[1-9][0-9]*$",
+            "updatable": true,
+            "uris": [
+                "/redfish/v1/Widgets/{WidgetId}"
+            ]
+        }
+    },
+    "owningEntity": "DMTF",
+    "title": "#Widget.Widget"
+}
