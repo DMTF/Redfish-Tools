@@ -173,6 +173,36 @@ func TestHasEntityExample(t *testing.T) {
 			},
 			expected: false,
 		},
+		{
+			name:       "does not match prefix-sharing entity names like EventDestination or EventService",
+			entityType: "Event.v1_0_0.Event",
+			files: []exampleFile{
+				newExampleFile(
+					filepath.Join("/tmp", "EventDestination-v1-example.json"),
+					`{"@odata.type":"#EventDestination.v1_0_0.EventDestination"}`,
+				),
+				newExampleFile(
+					filepath.Join("/tmp", "EventService-v1-example.json"),
+					`{"@odata.type":"#EventService.v1_0_0.EventService"}`,
+				),
+				newExampleFile(
+					filepath.Join("/tmp", "TrustedComponent-v1-TPMGetEventLog-response-example.json"),
+					`{}`,
+				),
+			},
+			expected: false,
+		},
+		{
+			name:       "matches non-resource-examples filename convention",
+			entityType: "Event.v1_0_0.Event",
+			files: []exampleFile{
+				newExampleFile(
+					filepath.Join("/tmp", "EventExample.json"),
+					`{"@odata.type":"#Event.v1_7_0.Event"}`,
+				),
+			},
+			expected: true,
+		},
 	}
 
 	for _, tc := range tests {
@@ -242,6 +272,42 @@ func TestLoadDSP2046ExampleFiles(t *testing.T) {
 		t.Parallel()
 
 		_, err := loadDSP2046ExampleFiles(filepath.Join(t.TempDir(), "missing"))
+		assert.Error(t, err)
+	})
+}
+
+func TestLoadDSP2046ExampleFilesFromDirs(t *testing.T) {
+	t.Parallel()
+
+	t.Run("loads from multiple directories and skips missing optional dirs", func(t *testing.T) {
+		t.Parallel()
+
+		root := t.TempDir()
+		dirA := filepath.Join(root, "DSP2046-examples")
+		dirB := filepath.Join(root, "non-resource-examples")
+		dirMissing := filepath.Join(root, "missing")
+		require.NoError(t, os.MkdirAll(dirA, 0o755)) //nolint:gosec
+		require.NoError(t, os.MkdirAll(dirB, 0o755)) //nolint:gosec
+		require.NoError(t, os.WriteFile(filepath.Join(dirA, "a.json"), []byte(`{}`), 0o644)) //nolint:gosec
+		require.NoError(t, os.WriteFile(filepath.Join(dirB, "b.json"), []byte(`{}`), 0o644)) //nolint:gosec
+
+		files, err := loadDSP2046ExampleFilesFromDirs([]string{dirA, dirB, dirMissing})
+		require.NoError(t, err)
+		require.Len(t, files, 2)
+		assert.ElementsMatch(t,
+			[]string{filepath.Join(dirA, "a.json"), filepath.Join(dirB, "b.json")},
+			[]string{files[0].Path, files[1].Path},
+		)
+	})
+
+	t.Run("returns error when no directories exist", func(t *testing.T) {
+		t.Parallel()
+
+		root := t.TempDir()
+		_, err := loadDSP2046ExampleFilesFromDirs([]string{
+			filepath.Join(root, "DSP2046-examples"),
+			filepath.Join(root, "non-resource-examples"),
+		})
 		assert.Error(t, err)
 	})
 }
@@ -460,6 +526,54 @@ func TestCreateTestsFromConfig_SetupExecution(t *testing.T) {
 		status := list.Run()
 		assert.Equal(t, int(testsuite.Success), status)
 		assert.Empty(t, list.Suites)
+	})
+
+	t.Run("Event fails with only EventDestination/EventService in DSP2046-examples and passes with non-resource-examples", func(t *testing.T) {
+		t.Parallel()
+
+		mockupDir := t.TempDir()
+		examplesDir := filepath.Join(mockupDir, "DSP2046-examples")
+		require.NoError(t, os.MkdirAll(examplesDir, 0o755)) //nolint:gosec
+		require.NoError(t, os.WriteFile( //nolint:gosec
+			filepath.Join(examplesDir, "EventDestination-v1-example.json"),
+			[]byte(`{"@odata.type":"#EventDestination.v1_0_0.EventDestination"}`),
+			0o644,
+		))
+		require.NoError(t, os.WriteFile( //nolint:gosec
+			filepath.Join(examplesDir, "EventService-v1-example.json"),
+			[]byte(`{"@odata.type":"#EventService.v1_0_0.EventService"}`),
+			0o644,
+		))
+
+		edmx := &csdl.Edmx{DataServices: csdl.DataServices{Schema: []*csdl.Schema{{
+			Namespace: "Event.v1_0_0",
+			EntityType: []*csdl.EntityType{{
+				Name:     "Event",
+				BaseType: "Event.Event",
+			}},
+		}}}}
+
+		cache := &config.ExternalThreadSafeCache{}
+		cache.Set("Event_v1.xml", edmx, io.NopCloser(strings.NewReader("")))
+
+		cfg := &config.Config{CSDLCache: cache, MockupDirectory: mockupDir}
+		list := &testsuite.List{}
+		require.NoError(t, CreateTestsFromConfig(cfg, list))
+		status := list.Run()
+		assert.NotEqual(t, int(testsuite.Success), status)
+
+		nonResourceDir := filepath.Join(mockupDir, "non-resource-examples")
+		require.NoError(t, os.MkdirAll(nonResourceDir, 0o755)) //nolint:gosec
+		require.NoError(t, os.WriteFile( //nolint:gosec
+			filepath.Join(nonResourceDir, "EventExample.json"),
+			[]byte(`{"@odata.type":"#Event.v1_7_0.Event"}`),
+			0o644,
+		))
+
+		listWithNonResource := &testsuite.List{}
+		require.NoError(t, CreateTestsFromConfig(cfg, listWithNonResource))
+		statusWithNonResource := listWithNonResource.Run()
+		assert.Equal(t, int(testsuite.Success), statusWithNonResource)
 	})
 
 	t.Run("missing examples directory creates no suites", func(t *testing.T) {

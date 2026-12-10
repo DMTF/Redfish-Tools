@@ -7,6 +7,7 @@ License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/R
 package dsp2046
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -43,10 +44,14 @@ func CreateTestsFromConfig(cfg *config.Config, list *testsuite.List) error {
 			return
 		}
 
-		examplesDir := filepath.Join(cfg.MockupDirectory, "DSP2046-examples")
-		exampleFiles, err := loadDSP2046ExampleFiles(examplesDir)
+		exampleDirs := []string{
+			filepath.Join(cfg.MockupDirectory, "DSP2046-examples"),
+			filepath.Join(cfg.MockupDirectory, "non-resource-examples"),
+		}
+		examplesDirLabel := strings.Join(exampleDirs, ", ")
+		exampleFiles, err := loadDSP2046ExampleFilesFromDirs(exampleDirs)
 		if err != nil {
-			log.Printf("Unable to load DSP2046 examples from %s: %v", examplesDir, err)
+			log.Printf("Unable to load DSP2046 examples from %s: %v", examplesDirLabel, err)
 			return
 		}
 
@@ -73,7 +78,7 @@ func CreateTestsFromConfig(cfg *config.Config, list *testsuite.List) error {
 					}
 					msg := fmt.Sprintf(
 						"Entity type %s does not have an example in %s",
-						entityType, examplesDir,
+						entityType, examplesDirLabel,
 					)
 					t.Error(src.NewError(src.SeverityWarning, msg))
 				}
@@ -84,21 +89,21 @@ func CreateTestsFromConfig(cfg *config.Config, list *testsuite.List) error {
 					if action.NeedsRequest && !hasRequest {
 						msg := fmt.Sprintf(
 							"Action %s does not have a request example in %s",
-							action.Name, examplesDir,
+							action.Name, examplesDirLabel,
 						)
 						t.Error(src.NewError(src.SeverityWarning, msg))
 					}
 					if action.HasReturnType && !hasResponse {
 						msg := fmt.Sprintf(
 							"Action %s does not have a response example in %s",
-							action.Name, examplesDir,
+							action.Name, examplesDirLabel,
 						)
 						t.Error(src.NewError(src.SeverityWarning, msg))
 					}
 					if !action.HasReturnType && hasResponse {
 						msg := fmt.Sprintf(
 							"Action %s has response examples in %s but does not define a ReturnType",
-							action.Name, examplesDir,
+							action.Name, examplesDirLabel,
 						)
 						t.Error(src.NewError(src.SeverityWarning, msg))
 					}
@@ -149,6 +154,29 @@ func shouldIncludeCSDLFile(singleFile string, fileName string) bool {
 	target := strings.TrimSuffix(filepath.Base(singleFile), ".xml")
 	current := strings.TrimSuffix(filepath.Base(fileName), ".xml")
 	return current == target
+}
+
+func loadDSP2046ExampleFilesFromDirs(exampleDirs []string) ([]exampleFile, error) {
+	entries := make([]exampleFile, 0)
+	foundAny := false
+	for _, dir := range exampleDirs {
+		dirEntries, err := loadDSP2046ExampleFiles(dir)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return nil, err
+		}
+		foundAny = true
+		entries = append(entries, dirEntries...)
+	}
+	if !foundAny {
+		return nil, fmt.Errorf("no example directories found among %v: %w", exampleDirs, os.ErrNotExist)
+	}
+	slices.SortFunc(entries, func(a, b exampleFile) int {
+		return strings.Compare(a.Path, b.Path)
+	})
+	return entries, nil
 }
 
 func loadDSP2046ExampleFiles(examplesDir string) ([]exampleFile, error) {
@@ -279,7 +307,7 @@ func actionNeedsRequest(action *csdl.Action) bool {
 	return len(action.Parameter) != 1
 }
 
-// Filename format is unversioned entityType-v1-example.json
+// Filename format is unversioned entityType-v1-example.json or EntityExample.json
 //
 //nolint:cyclop
 func hasEntityExample(entityType string, files []exampleFile) bool {
@@ -287,14 +315,16 @@ func hasEntityExample(entityType string, files []exampleFile) bool {
 	unversionedEntityType := getUnversionedEntityType(entityType)
 	unversionedNeedle := "#" + unversionedEntityType
 	entityName := getEntityName(entityType)
-	fileNameNeedles := []string{
-		strings.ToLower(strings.ReplaceAll(entityType, ".", "-")),
-		strings.ToLower(strings.ReplaceAll(unversionedEntityType, ".", "-")),
-		strings.ToLower(entityName),
+	fileNamePrefixes := []string{
+		strings.ToLower(strings.ReplaceAll(entityType, ".", "-")) + "-",
+		strings.ToLower(strings.ReplaceAll(unversionedEntityType, ".", "-")) + "-",
 	}
-	entityNameDash := ""
 	if entityName != "" {
-		entityNameDash = strings.ToLower(entityName) + "-"
+		entityNameLower := strings.ToLower(entityName)
+		fileNamePrefixes = append(fileNamePrefixes,
+			entityNameLower+"-",
+			entityNameLower+"example",
+		)
 	}
 	for _, file := range files {
 		if strings.Contains(file.Content, versionedNeedle) || strings.Contains(file.Content, unversionedNeedle) {
@@ -303,16 +333,13 @@ func hasEntityExample(entityType string, files []exampleFile) bool {
 		if !strings.Contains(file.baseLower, "example") {
 			continue
 		}
-		for _, needle := range fileNameNeedles {
-			if needle == "" {
+		for _, prefix := range fileNamePrefixes {
+			if prefix == "-" {
 				continue
 			}
-			if strings.Contains(file.baseLower, needle) {
+			if strings.HasPrefix(file.baseLower, prefix) {
 				return true
 			}
-		}
-		if entityNameDash != "" && strings.Contains(file.baseLower, entityNameDash) {
-			return true
 		}
 	}
 	return false
