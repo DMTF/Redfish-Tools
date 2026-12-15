@@ -2200,13 +2200,12 @@ class DocFormatter:
                 if subset:
                     prop_names = self.filter_props_by_subset(prop_names, subset)
 
-            else:
-                prop_names = self.exclude_annotations(prop_names)
+            prop_names = self.exclude_annotations(prop_names)
 
-                filtered_properties = {}
-                for k in prop_names:
-                    filtered_properties[k] = properties[k]
-                prop_info['properties'] = properties = filtered_properties
+            filtered_properties = {}
+            for k in prop_names:
+                filtered_properties[k] = properties[k]
+            prop_info['properties'] = properties = filtered_properties
 
             # Filter out "Oem" property for excerpts
             if (prop_info.get('_is_excerpt') or prop_info.get('_excerpt_link_text') or prop_info.get('excerptCopy')) and 'Oem' in prop_names:
