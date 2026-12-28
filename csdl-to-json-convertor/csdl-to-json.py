@@ -15,6 +15,7 @@ Brief : This file contains the definitions and functionalities for converting
 import argparse
 import copy
 import errno
+import http.client
 import json
 import os
 import re
@@ -1581,6 +1582,8 @@ def main():
                 resource_data = response.read()
                 resource_root = ET.fromstring( resource_data )
                 break
+            except ( http.client.IncompleteRead, http.client.RemoteDisconnected ):
+                retry_count += 1
             except OSError as e:
                 if e.errno != errno.ECONNRESET:
                     print( "Could not open " + resource_uri )
@@ -1589,7 +1592,7 @@ def main():
                 retry_count += 1
             if retry_count >= retry_count_max:
                 print( "Could not open " + resource_uri )
-                print( "Too many connection resets" )
+                print( "Too many retries" )
                 return 1
 
     # Step through each file in the input directory
